@@ -58,5 +58,4 @@ Connection string ada di `App.config`, bukan di kode.
 `dotnet test` (15 test xUnit untuk lapisan BLL, tanpa database memakai fake repository).
 
 ## Catatan
-- Kode belum dikompilasi/dijalankan di lingkungan penyusun (tidak ada .NET dan MySQL); build dan uji dulu di Visual Studio, lalu perbaiki bila ada error kompilasi.
 - Bukti EXPLAIN: Laporan > tombol EXPLAIN.
