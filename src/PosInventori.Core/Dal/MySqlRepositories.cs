@@ -70,11 +70,6 @@ public class AuditRepository : IAuditRepository
 
 public class ProductRepository : IProductRepository
 {
-    private const string Select =
-        @"SELECT p.id, p.barcode, p.name, p.category_id, c.name AS category_name, p.supplier_id,
-                 p.price, p.cost, p.stock, p.min_stock, p.image_path, p.version
-          FROM products p JOIN categories c ON c.id = p.category_id ";
-
     private static Product Map(DataRow r) => new Product
     {
         Id = Convert.ToInt32(r["id"]), Barcode = r["barcode"].ToString(), Name = r["name"].ToString(),
@@ -91,22 +86,31 @@ public class ProductRepository : IProductRepository
     {
         keyword = (keyword ?? "").Trim();
         string like = "%" + keyword.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-        const string where = @"WHERE p.is_active = 1
-              AND (@kw = '' OR p.name LIKE @like OR p.barcode LIKE @like)
-              AND (@cat IS NULL OR p.category_id = @cat) ";
         MySqlParameter[] Ps() => new[]
         {
             new MySqlParameter("@kw", keyword), new MySqlParameter("@like", like),
             new MySqlParameter("@cat", (object)categoryId ?? DBNull.Value)
         };
 
-        var total = Convert.ToInt32(await Db.ScalarAsync(
-            "SELECT COUNT(*) FROM products p " + where, Ps()));
+        const string sqlCount = @"SELECT COUNT(*) FROM products p
+            WHERE p.is_active = 1
+              AND (@kw = '' OR p.name LIKE @like OR p.barcode LIKE @like)
+              AND (@cat IS NULL OR p.category_id = @cat)";
+
+        var total = Convert.ToInt32(await Db.ScalarAsync(sqlCount, Ps()));
 
         var ps = Ps().ToList();
         ps.Add(new MySqlParameter("@lim", pageSize));
         ps.Add(new MySqlParameter("@off", (page - 1) * pageSize));
-        var dt = await Db.QueryTableAsync(Select + where + "ORDER BY p.name LIMIT @lim OFFSET @off", ps.ToArray());
+        const string sqlPage = @"SELECT p.id, p.barcode, p.name, p.category_id, c.name AS category_name, p.supplier_id,
+                   p.price, p.cost, p.stock, p.min_stock, p.image_path, p.version
+            FROM products p JOIN categories c ON c.id = p.category_id
+            WHERE p.is_active = 1
+              AND (@kw = '' OR p.name LIKE @like OR p.barcode LIKE @like)
+              AND (@cat IS NULL OR p.category_id = @cat)
+            ORDER BY p.name LIMIT @lim OFFSET @off";
+
+        var dt = await Db.QueryTableAsync(sqlPage, ps.ToArray());
 
         var result = new PagedResult<Product> { Total = total, Page = page, PageSize = pageSize };
         foreach (DataRow r in dt.Rows) result.Items.Add(Map(r));
@@ -115,8 +119,12 @@ public class ProductRepository : IProductRepository
 
     public async Task<Product> GetByBarcodeAsync(string barcode)
     {
-        var dt = await Db.QueryTableAsync(Select + "WHERE p.is_active = 1 AND p.barcode = @b",
-            new MySqlParameter("@b", barcode));
+        const string sql = @"SELECT p.id, p.barcode, p.name, p.category_id, c.name AS category_name, p.supplier_id,
+                   p.price, p.cost, p.stock, p.min_stock, p.image_path, p.version
+            FROM products p JOIN categories c ON c.id = p.category_id
+            WHERE p.is_active = 1 AND p.barcode = @b";
+
+        var dt = await Db.QueryTableAsync(sql, new MySqlParameter("@b", barcode));
         return dt.Rows.Count == 0 ? null : Map(dt.Rows[0]);
     }
 
